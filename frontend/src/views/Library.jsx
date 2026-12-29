@@ -1,10 +1,10 @@
 import { laddersSheet } from '../components/Ladders.jsx'
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { useUI } from '../store/useUI.js'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useParams } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
 import { searchWithBrands } from '../lib/brand-search.js'
-import { EXDB, BODYPARTS, allExercises, byCategories, byEquipment, togglePick, warmSearch, similarExercises } from '../lib/exercises.ts'
+import { EXDB, EXIDX, BODYPARTS, allExercises, byCategories, byEquipment, togglePick, warmSearch, similarExercises } from '../lib/exercises.ts'
 import { MUSCLE_NAME } from '../lib/muscles.ts'
 import { activeProfile, exAvailable } from '../lib/equipment.js'
 import { NotHereButton } from '../components/MachinePicker.jsx'
@@ -25,12 +25,25 @@ import { SeasonDeco } from '../components/Seasonal.jsx'
 import { libraryOn } from '../lib/shared-api.js'
 import { isOn } from '../lib/modules.js'
 
+export function catalogueId(value) {
+  const digits = /^#?([0-9]{1,5})$/.exec(value.trim())?.[1]
+  return digits ? digits.padStart(4, '0') : null
+}
+
 export default function Library() {
   const nav = useNavigate()
   const S = useStore(s => s.S)
   // The server's community library (views/Community.jsx), where it has one.
   const community = useStore(s => libraryOn(s.config, s.user)) && isOn(S, 'community')
-  const [q, setQ] = useState('')
+  const { exerciseId = '' } = useParams()
+  const [q, setQ] = useState(exerciseId)
+  const opened = useRef(null)
+  useEffect(() => {
+    setQ(exerciseId)
+    const id = catalogueId(exerciseId)
+    if (id && EXIDX[id] && opened.current !== id) exerciseDetailSheet(EXIDX[id])
+    opened.current = id
+  }, [exerciseId])
   const [bp, setBp] = useState('')
   // Several picks each (Discord): cables or dumbbells, strength or stretching.
   const [eq, setEq] = useState([])
@@ -46,7 +59,11 @@ export default function Library() {
   // The search words of every exercise, built while the phone is idle before the first letter.
   useEffect(() => { warmSearch(allExercises(useStore.getState().S)) }, [])
   // By name, and by the machine brand you gave it at a gym (#1082, lib/brand-search.js).
-  const inPart = searchWithBrands(allExercises(S).filter(e => !bp || e.bp === bp), S, q)
+  const id = catalogueId(q)
+  const poolByPart = allExercises(S).filter(e => !bp || e.bp === bp)
+  const inPart = id && EXIDX[id]
+    ? poolByPart.filter(e => e.id === EXIDX[id].id)
+    : searchWithBrands(poolByPart, S, q)
   // Kind of exercise (strength, stretching, cardio...), the same fallback as equipment below: a
   // choice the search or body part has narrowed away is ignored for now, never a dead end.
   const { on: catOn, list: base } = byCategories(inPart, cat)
@@ -78,7 +95,7 @@ export default function Library() {
   // once they are all on screen, so a search almost never ends on "No match".
   // Worked out a beat behind the typing (useDeferredValue): the list itself never waits for it.
   const qLate = useDeferredValue(q)
-  const similar = q.trim() && qLate === q && f.length <= shown
+  const similar = !id && q.trim() && qLate === q && f.length <= shown
     ? similarExercises(allExercises(S).filter(e => (!bp || e.bp === bp) && (!profile || showAll || exAvailable(S, e))), q, f, f.length ? 12 : 30)
     : []
   const row = e => {
@@ -88,6 +105,13 @@ export default function Library() {
     return <div key={e.id} className="item tap-host">
       <Thumb ex={e} />
       <button type="button" className="grow item-open tap-main" aria-haspopup="dialog" onClick={() => exerciseDetailSheet(e)}><span className={`tt ${exerciseNameClass(e)}`}>{isFav(S, e.id) && <Icon name="starFill" className="fav-star" />}<bdi>{exerciseNameFor(e)}</bdi></span><span className="ss capitalize">{t(MUSCLE_NAME[e.tg] || e.tg || e.bp)} · {t(e.eq)}</span></button>
+      {catalogueId(e.id) && <a className="tag acc" href={`#/library/${e.id}`}
+        onClick={event => {
+          if (exerciseId === e.id && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) {
+            event.preventDefault()
+            exerciseDetailSheet(e)
+          }
+        }}>#{e.id}</a>}
       {best > 0 && <span className="tag acc">{fmtNum(best)}</span>}
       {/* "Not at my gym" (#923): this machine off the active gym's list, with Undo. */}
       {profile && !showAll && <NotHereButton profile={profile} ex={e} />}

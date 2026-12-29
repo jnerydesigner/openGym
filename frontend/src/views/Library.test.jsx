@@ -6,7 +6,8 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import Library from './Library.jsx'
+import { exerciseDetailSheet } from '../sheets.jsx'
+import Library, { catalogueId } from './Library.jsx'
 import { EXDB } from '../lib/exercises.ts'
 import { ownCasedNameLang, EXERCISE_NAME_LANGS, _setLangState } from '../lib/i18n-core.ts'
 
@@ -22,7 +23,7 @@ vi.mock('../store/useStore.js', () => {
   useStore.getState = mocks.snapshot
   return { useStore }
 })
-vi.mock('react-router-dom', () => ({ useNavigate: () => () => {} }))
+vi.mock('react-router-dom', () => ({ useNavigate: () => () => {}, useParams: () => ({ exerciseId: mocks.exerciseId }) }))
 vi.mock('../sheets.jsx', () => ({ exerciseDetailSheet: vi.fn(), addToRoutineSheet: vi.fn(), customExSheet: vi.fn() }))
 
 const mounted = []
@@ -38,6 +39,8 @@ const names = host => [...host.querySelectorAll('.item .tt')].map(el => el.textC
 const cssSource = readFileSync(resolve(process.cwd(), 'src/index.css'), 'utf8')
 
 beforeEach(() => {
+  mocks.exerciseId = ''
+  exerciseDetailSheet.mockClear()
   mocks.S = { unit: 'kg', lang: 'en', routines: [], workouts: [], customEx: [], exWeights: {}, equipProfiles: [], activeEquipId: null, equipFilterOn: false }
   document.body.innerHTML = ''
 })
@@ -246,5 +249,22 @@ describe('Library filters, several picks', () => {
     expect([...eqs].sort()).toEqual(['cable', 'dumbbell'])
     act(() => { host.querySelector('.lib-filters .chip.on.ichip:not(.lib-fbtn)').click() })
     expect(clears()).toEqual(['Clear: cable'])
+  })
+})
+
+describe('Library catalogue links', () => {
+  it('accepts a short code or a copied badge and leaves names alone', () => {
+    expect(catalogueId('289')).toBe('0289')
+    expect(catalogueId('10818')).toBe('10818')
+    expect(catalogueId(' #0289 ')).toBe('0289')
+    expect(catalogueId('45 degree press')).toBeNull()
+  })
+  it('filters and opens a linked exercise once', () => {
+    mocks.exerciseId = '0289'
+    const host = render()
+    expect(host.querySelectorAll('.item-open')).toHaveLength(1)
+    expect(host.querySelector('a[href="#/library/0289"]').textContent).toBe('#0289')
+    expect(exerciseDetailSheet).toHaveBeenCalledTimes(1)
+    expect(exerciseDetailSheet).toHaveBeenCalledWith(expect.objectContaining({ id: '0289' }))
   })
 })
