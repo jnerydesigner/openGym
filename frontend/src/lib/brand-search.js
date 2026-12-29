@@ -4,7 +4,7 @@
 // of the search that are not part of the brand narrow by name, so "life fitness press" keeps the
 // presses. A brand word needs two letters, so "a" does not reach every brand. Nothing is stored.
 import { cleanBrand } from './gym-split.js'
-import { searchExercises } from './exercises.ts'
+import { canonicalExId, searchExercises } from './exercises.ts'
 
 const isMap = v => !!v && typeof v === 'object' && !Array.isArray(v)
 /** A brand or a search word as compared: lower case, no accents, no spaces or punctuation. */
@@ -58,8 +58,19 @@ export function brandHits(list, S, q) {
   return out
 }
 
+export function catalogueId(value) {
+  const digits = /^#?([0-9]{1,5})$/.exec(String(value ?? '').trim())?.[1]
+  return digits ? digits.padStart(4, '0') : null
+}
+
 /** What the search found, with the brand hits of `list` first and each exercise once. */
 export function searchWithBrands(list, S, q) {
+  const id = catalogueId(q)
+  if (id) {
+    const canonical = canonicalExId(id)
+    const match = list?.find(e => e.id === canonical)
+    if (match) return [match]
+  }
   const found = searchExercises(list, q)
   const hits = brandHits(list, S, q)
   if (!hits.size) return found

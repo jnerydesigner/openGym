@@ -3,7 +3,7 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
 import { useUI } from '../store/useUI.js'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useStore } from '../store/useStore.js'
-import { searchWithBrands } from '../lib/brand-search.js'
+import { catalogueId, searchWithBrands } from '../lib/brand-search.js'
 import { EXDB, EXIDX, BODYPARTS, allExercises, byCategories, byEquipment, togglePick, warmSearch, similarExercises } from '../lib/exercises.ts'
 import { MUSCLE_NAME } from '../lib/muscles.ts'
 import { activeProfile, exAvailable } from '../lib/equipment.js'
@@ -24,11 +24,6 @@ import { isFav, sortFavouritesFirst, sortYoursFirst, usageOf } from '../lib/favo
 import { SeasonDeco } from '../components/Seasonal.jsx'
 import { libraryOn } from '../lib/shared-api.js'
 import { isOn } from '../lib/modules.js'
-
-export function catalogueId(value) {
-  const digits = /^#?([0-9]{1,5})$/.exec(value.trim())?.[1]
-  return digits ? digits.padStart(4, '0') : null
-}
 
 export default function Library() {
   const nav = useNavigate()
@@ -52,18 +47,17 @@ export default function Library() {
   const [shown, setShown] = useState(40)
   const bpStrip = useRef(null)
   const moreRef = useAutoMore(() => setShown(s => s + 40))
-  const profile = activeProfile(S)
+  const id = catalogueId(q)
+  const exact = id && EXIDX[id]
+  const profile = exact ? null : activeProfile(S)
   // Your own exercises, counted the way the list below shows them (allExercises puts every
   // custom entry in front of the catalogue; deleting one removes it from customEx outright).
   const ownCount = (S.customEx || []).filter(c => c && c.id).length
   // The search words of every exercise, built while the phone is idle before the first letter.
   useEffect(() => { warmSearch(allExercises(useStore.getState().S)) }, [])
   // By name, and by the machine brand you gave it at a gym (#1082, lib/brand-search.js).
-  const id = catalogueId(q)
-  const poolByPart = allExercises(S).filter(e => !bp || e.bp === bp)
-  const inPart = id && EXIDX[id]
-    ? poolByPart.filter(e => e.id === EXIDX[id].id)
-    : searchWithBrands(poolByPart, S, q)
+  // A specific catalogue code takes priority over the current muscle and gym filters.
+  const inPart = exact ? [exact] : searchWithBrands(allExercises(S).filter(e => !bp || e.bp === bp), S, q)
   // Kind of exercise (strength, stretching, cardio...), the same fallback as equipment below: a
   // choice the search or body part has narrowed away is ignored for now, never a dead end.
   const { on: catOn, list: base } = byCategories(inPart, cat)

@@ -7,7 +7,8 @@ import { resolve } from 'node:path'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { exerciseDetailSheet } from '../sheets.jsx'
-import Library, { catalogueId } from './Library.jsx'
+import { catalogueId, searchWithBrands } from '../lib/brand-search.js'
+import Library from './Library.jsx'
 import { EXDB } from '../lib/exercises.ts'
 import { ownCasedNameLang, EXERCISE_NAME_LANGS, _setLangState } from '../lib/i18n-core.ts'
 
@@ -254,6 +255,9 @@ describe('Library filters, several picks', () => {
 
 describe('Library catalogue links', () => {
   it('accepts a short code or a copied badge and leaves names alone', () => {
+    for (const q of ['0289', '289', '#0289']) {
+      expect(searchWithBrands(EXDB, mocks.S, q).map(e => e.id)).toEqual(['0289'])
+    }
     expect(catalogueId('289')).toBe('0289')
     expect(catalogueId('10818')).toBe('10818')
     expect(catalogueId(' #0289 ')).toBe('0289')
